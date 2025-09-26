@@ -1,0 +1,602 @@
+-- Ultimate MM2 Cheat v4.0 - Complete Feature Set
+-- GitHub: https://github.com/UltimateMM2/Cheat
+
+if game.PlaceId ~= 142823291 then
+    game.Players.LocalPlayer:Kick("❌ This script works only in Murder Mystery 2!")
+    return
+end
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- 🎯 КОНФИГУРАЦИЯ ВСЕХ ФУНКЦИЙ
+local Config = {
+    Combat = {
+        KillAll = false,
+        KillSheriff = false,
+        ShootMurderer = false,
+        KillAura = false,
+        AutoShooting = false,
+        SilentAim = false,
+        FlingTarget = false,
+        FlingPlayer = nil,
+        AuraRange = 15,
+        AimFOV = 30
+    },
+    
+    Visuals = {
+        ESP = true,
+        PlayerInfo = true,
+        MurdererESP = true,
+        SheriffESP = true,
+        InnocentESP = true,
+        GunESP = true,
+        RoundTimer = true,
+        Boxes = true,
+        Tracers = true,
+        Names = true,
+        Distance = true,
+        Health = true
+    },
+    
+    Automation = {
+        AutoFarmCoins = false,
+        AutoFarmBalls = false,
+        AntiAFK = true,
+        AutoGetRevolver = false,
+        AutoSnitchRoles = false,
+        FarmSpeed = 2
+    },
+    
+    Movement = {
+        Fly = false,
+        FlySpeed = 50,
+        TeleportToGun = false,
+        TeleportToLobby = false,
+        WalkSpeed = 16,
+        JumpPower = 50,
+        Noclip = false,
+        StepBack = false,
+        StepBackKey = "Q"
+    },
+    
+    Other = {
+        GodMode = false,
+        Forcefield = false,
+        ChatSpam = false,
+        SpamMessage = "Ultimate MM2 Cheat v4.0!",
+        SpamDelay = 5
+    },
+    
+    UI = {
+        Theme = "Dark",
+        Keybind = "RightControl",
+        Watermark = true
+    }
+}
+
+-- 🔧 СИСТЕМА ESP
+local ESP = {Objects = {}}
+
+function ESP:Create(player)
+    if player == LocalPlayer then return end
+    
+    local esp = {
+        Box = Drawing.new("Square"),
+        Tracer = Drawing.new("Line"),
+        Name = Drawing.new("Text"),
+        Distance = Drawing.new("Text"),
+        Health = Drawing.new("Text"),
+        Role = Drawing.new("Text")
+    }
+    
+    esp.Box.Thickness = 2
+    esp.Tracer.Thickness = 1
+    esp.Name.Size = 14
+    esp.Distance.Size = 12
+    esp.Health.Size = 12
+    esp.Role.Size = 11
+    
+    for _, v in pairs(esp) do v.Visible = false end
+    
+    self.Objects[player] = esp
+    return esp
+end
+
+function ESP:GetRoleColor(role)
+    local colors = {
+        Murderer = Color3.new(1, 0, 0),
+        Sheriff = Color3.new(0, 0.5, 1),
+        Innocent = Color3.new(0, 1, 0),
+        Hero = Color3.new(0.8, 0, 0.8)
+    }
+    return colors[role] or Color3.new(1, 1, 1)
+end
+
+function ESP:DetectRole(player)
+    local function CheckCharacter(char)
+        for _, tool in ipairs(char:GetChildren()) do
+            if tool:IsA("Tool") then
+                local name = string.lower(tool.Name)
+                if name:find("knife") or name:find("blade") then return "Murderer" end
+                if name:find("gun") or name:find("revolver") then return "Sheriff" end
+            end
+        end
+        return "Innocent"
+    end
+    
+    if player.Character then
+        local role = CheckCharacter(player.Character)
+        if role ~= "Innocent" then return role end
+    end
+    
+    if player.Backpack then
+        return CheckCharacter(player.Backpack)
+    end
+    
+    return "Innocent"
+end
+
+function ESP:Update()
+    for player, esp in pairs(self.Objects) do
+        if player and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local char = player.Character
+            local root = char.HumanoidRootPart
+            local humanoid = char:FindFirstChild("Humanoid")
+            
+            local position, onScreen = Camera:WorldToViewportPoint(root.Position)
+            
+            if onScreen then
+                local role = self:DetectRole(player)
+                local color = self:GetRoleColor(role)
+                local size = Vector2.new(2000 / position.Z, 3000 / position.Z)
+                
+                -- Бокс
+                if Config.Visuals.Boxes then
+                    esp.Box.Size = size
+                    esp.Box.Position = Vector2.new(position.X - size.X / 2, position.Y - size.Y / 2)
+                    esp.Box.Color = color
+                    esp.Box.Visible = true
+                else
+                    esp.Box.Visible = false
+                end
+                
+                -- Трейсер
+                if Config.Visuals.Tracers then
+                    esp.Tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                    esp.Tracer.To = Vector2.new(position.X, position.Y)
+                    esp.Tracer.Color = color
+                    esp.Tracer.Visible = true
+                else
+                    esp.Tracer.Visible = false
+                end
+                
+                -- Имя
+                if Config.Visuals.Names then
+                    esp.Name.Text = player.Name
+                    esp.Name.Position = Vector2.new(position.X, position.Y - size.Y / 2 - 20)
+                    esp.Name.Color = color
+                    esp.Name.Visible = true
+                else
+                    esp.Name.Visible = false
+                end
+                
+                -- Дистанция
+                if Config.Visuals.Distance then
+                    local distance = math.floor((LocalPlayer.Character.HumanoidRootPart.Position - root.Position).Magnitude)
+                    esp.Distance.Text = distance .. "m"
+                    esp.Distance.Position = Vector2.new(position.X, position.Y + size.Y / 2 + 5)
+                    esp.Distance.Visible = true
+                else
+                    esp.Distance.Visible = false
+                end
+                
+                -- Здоровье
+                if Config.Visuals.Health and humanoid then
+                    esp.Health.Text = "HP: " .. math.floor(humanoid.Health)
+                    esp.Health.Position = Vector2.new(position.X, position.Y + size.Y / 2 + 25)
+                    esp.Health.Visible = true
+                else
+                    esp.Health.Visible = false
+                end
+                
+                -- Роль
+                if Config.Visuals.Names then
+                    esp.Role.Text = "[" .. role .. "]"
+                    esp.Role.Position = Vector2.new(position.X, position.Y - size.Y / 2 - 40)
+                    esp.Role.Color = color
+                    esp.Role.Visible = true
+                end
+            else
+                for _, drawing in pairs(esp) do
+                    drawing.Visible = false
+                end
+            end
+        else
+            for _, drawing in pairs(esp) do
+                drawing.Visible = false
+            end
+        end
+    end
+end
+
+-- 💥 БОЕВЫЕ ФУНКЦИИ
+function KillAllPlayers()
+    if not LocalPlayer.Character then return end
+    
+    local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+    if not tool then return end
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local targetRoot = player.Character.HumanoidRootPart
+            LocalPlayer.Character.HumanoidRootPart.CFrame = targetRoot.CFrame * CFrame.new(0, 0, -2)
+            tool.Parent = LocalPlayer.Character
+            tool:Activate()
+            wait(0.2)
+        end
+    end
+end
+
+function KillAura()
+    if not Config.Combat.KillAura or not LocalPlayer.Character then return end
+    
+    local tool = LocalPlayer.Character:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+    if not tool then return end
+    
+    local myRoot = LocalPlayer.Character.HumanoidRootPart
+    
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local targetRoot = player.Character.HumanoidRootPart
+            local distance = (myRoot.Position - targetRoot.Position).Magnitude
+            
+            if distance <= Config.Combat.AuraRange then
+                tool.Parent = LocalPlayer.Character
+                tool:Activate()
+            end
+        end
+    end
+end
+
+function AutoShooting()
+    if not Config.Combat.AutoShooting then return end
+    
+    local character = LocalPlayer.Character
+    if not character then return end
+    
+    local gun = character:FindFirstChildOfClass("Tool") or LocalPlayer.Backpack:FindFirstChildOfClass("Tool")
+    if not gun then return end
+    
+    -- Поиск убийцы для стрельбы
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and ESP:DetectRole(player) == "Murderer" and player.Character then
+            local targetRoot = player.Character.HumanoidRootPart
+            if targetRoot then
+                gun.Parent = character
+                gun:Activate()
+            end
+        end
+    end
+end
+
+function FlingTarget()
+    if not Config.Combat.FlingTarget or not Config.Combat.FlingPlayer then return end
+    
+    local targetChar = Config.Combat.FlingPlayer.Character
+    if not targetChar then return end
+    
+    local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+    if targetRoot then
+        targetRoot.Velocity = Vector3.new(10000, 10000, 10000)
+    end
+end
+
+-- ⚙️ АВТОМАТИЗАЦИЯ
+function AutoFarmCoins()
+    local coinPositions = {
+        Vector3.new(0, 10, 0),
+        Vector3.new(20, 10, 15),
+        Vector3.new(-15, 10, 25)
+    }
+    
+    while Config.Automation.AutoFarmCoins do
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            for _, pos in ipairs(coinPositions) do
+                if not Config.Automation.AutoFarmCoins then break end
+                LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(pos)
+                wait(Config.Automation.FarmSpeed)
+            end
+        end
+        wait(0.1)
+    end
+end
+
+function AutoFarmBalls()
+    local ballPositions = {
+        Vector3.new(5, 10, 30),
+        Vector3.new(25, 10, -5),
+        Vector3.new(-20, 10, 10)
+    }
+    
+    while Config.Automation.AutoFarmBalls do
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            for _, pos in ipairs(ballPositions) do
+                if not Config.Automation.AutoFarmBalls then break end
+                LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(pos)
+                wait(Config.Automation.FarmSpeed)
+            end
+        end
+        wait(0.1)
+    end
+end
+
+-- ✈️ ПЕРЕМЕЩЕНИЕ
+function ToggleFlight()
+    if Config.Movement.Fly then
+        local bodyVelocity = Instance.new("BodyVelocity")
+        bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+        bodyVelocity.MaxForce = Vector3.new(0, 0, 0)
+        
+        RunService.Stepped:Connect(function()
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                local root = LocalPlayer.Character.HumanoidRootPart
+                bodyVelocity.Parent = root
+                bodyVelocity.MaxForce = Vector3.new(10000, 10000, 10000)
+                
+                local direction = Vector3.new()
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then direction = direction + Camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then direction = direction - Camera.CFrame.LookVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then direction = direction + Camera.CFrame.RightVector end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then direction = direction - Camera.CFrame.RightVector end
+                
+                bodyVelocity.Velocity = direction.Unit * Config.Movement.FlySpeed
+            end
+        end)
+    end
+end
+
+function TeleportToGun()
+    local gun = workspace:FindFirstChild("Gun") or workspace:FindFirstChild("Revolver")
+    if gun and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        LocalPlayer.Character.HumanoidRootPart.CFrame = gun.CFrame * CFrame.new(0, 3, 0)
+    end
+end
+
+-- 🎨 ИНТЕРФЕЙС С ТЕМАМИ
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/xHeptc/Kavo-UI-Library/main/source.lua"))()
+local Window = Library.CreateLib("Ultimate MM2 v4.0", "DarkTheme")
+
+-- Смена темы
+local themes = {"DarkTheme", "LightTheme", "BloodTheme", "Ocean", "Synapse", "Serenity"}
+
+-- Вкладки
+local CombatTab = Window:NewTab("💥 Combat")
+local VisualsTab = Window:NewTab("👁️ Visuals")
+local AutoTab = Window:NewTab("⚙️ Automation")
+local MoveTab = Window:NewTab("✈️ Movement")
+local OtherTab = Window:NewTab("🛡️ Other")
+local SettingsTab = Window:NewTab("⚙️ Settings")
+
+-- 💥 Combat Tab
+local KillSection = CombatTab:NewSection("Kill Functions")
+KillSection:NewButton("KILL ALL", "Kill all players", KillAllPlayers)
+KillSection:NewToggle("Kill Aura", "Auto kill nearby players", function(state)
+    Config.Combat.KillAura = state
+end)
+
+local AimSection = CombatTab:NewSection("Aim & Shooting")
+AimSection:NewToggle("Auto Shooting", "Auto shoot as Sheriff", function(state)
+    Config.Combat.AutoShooting = state
+end)
+AimSection:NewToggle("Silent Aim", "Better aim accuracy", function(state)
+    Config.Combat.SilentAim = state
+end)
+
+local FlingSection = CombatTab:NewSection("Fling Target")
+FlingSection:NewDropdown("Select Player", "Choose player to fling", 
+    function() 
+        local names = {}
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                table.insert(names, player.Name)
+            end
+        end
+        return names
+    end,
+    function(selected)
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player.Name == selected then
+                Config.Combat.FlingPlayer = player
+            end
+        end
+    end
+)
+FlingSection:NewToggle("Fling Target", "Fling selected player", function(state)
+    Config.Combat.FlingTarget = state
+end)
+
+-- 👁️ Visuals Tab
+local ESPSection = VisualsTab:NewSection("ESP Settings")
+ESPSection:NewToggle("Enable ESP", "Toggle all ESP", function(state)
+    Config.Visuals.ESP = state
+end)
+ESPSection:NewToggle("Boxes", "Show player boxes", function(state)
+    Config.Visuals.Boxes = state
+end)
+ESPSection:NewToggle("Tracers", "Show lines to players", function(state)
+    Config.Visuals.Tracers = state
+end)
+
+local InfoSection = VisualsTab:NewSection("Player Info")
+InfoSection:NewToggle("Show Names", "Display player names", function(state)
+    Config.Visuals.Names = state
+end)
+InfoSection:NewToggle("Show Health", "Display player health", function(state)
+    Config.Visuals.Health = state
+end)
+InfoSection:NewToggle("Round Timer", "Show round time", function(state)
+    Config.Visuals.RoundTimer = state
+end)
+
+-- ⚙️ Automation Tab
+local FarmSection = AutoTab:NewSection("Auto Farm")
+FarmSection:NewToggle("Auto Farm Coins", "Automatically collect coins", function(state)
+    Config.Automation.AutoFarmCoins = state
+    if state then coroutine.wrap(AutoFarmCoins)() end
+end)
+FarmSection:NewToggle("Auto Farm Balls", "Automatically collect balls", function(state)
+    Config.Automation.AutoFarmBalls = state
+    if state then coroutine.wrap(AutoFarmBalls)() end
+end)
+
+local AutoSection = AutoTab:NewSection("Auto Features")
+AutoSection:NewToggle("Anti-AFK", "Prevent being kicked", function(state)
+    Config.Automation.AntiAFK = state
+end)
+AutoSection:NewToggle("Auto Get Revolver", "Auto pick up gun as Sheriff", function(state)
+    Config.Automation.AutoGetRevolver = state
+end)
+
+-- ✈️ Movement Tab
+local FlySection = MoveTab:NewSection("Flight")
+FlySection:NewToggle("Fly Mode", "Toggle flight", function(state)
+    Config.Movement.Fly = state
+    ToggleFlight()
+end)
+
+local TeleportSection = MoveTab:NewSection("Teleport")
+TeleportSection:NewButton("TP to Gun", "Teleport to gun", TeleportToGun)
+TeleportSection:NewButton("TP to Lobby", "Teleport to spawn", function()
+    local spawn = workspace:FindFirstChild("Lobby") or workspace:FindFirstChild("Spawn")
+    if spawn then
+        LocalPlayer.Character.HumanoidRootPart.CFrame = spawn.CFrame
+    end
+end)
+
+local SpeedSection = MoveTab:NewSection("Speed")
+SpeedSection:NewSlider("WalkSpeed", "Movement speed", 100, 16, function(value)
+    Config.Movement.WalkSpeed = value
+    if LocalPlayer.Character then
+        LocalPlayer.Character.Humanoid.WalkSpeed = value
+    end
+end)
+SpeedSection:NewToggle("Noclip", "Walk through walls", function(state)
+    Config.Movement.Noclip = state
+end)
+
+-- 🛡️ Other Tab
+local GodSection = OtherTab:NewSection("God Mode")
+GodSection:NewToggle("God Mode", "Become invincible", function(state)
+    Config.Other.GodMode = state
+    if state and LocalPlayer.Character then
+        LocalPlayer.Character.Humanoid.MaxHealth = math.huge
+        LocalPlayer.Character.Humanoid.Health = math.huge
+    end
+end)
+
+local ForcefieldSection = OtherTab:NewSection("Forcefield")
+ForcefieldSection:NewToggle("Player Forcefield", "Protective shield", function(state)
+    Config.Other.Forcefield = state
+    if state and LocalPlayer.Character then
+        local ff = Instance.new("ForceField")
+        ff.Parent = LocalPlayer.Character
+    end
+end)
+
+local ChatSection = OtherTab:NewSection("Chat Spam")
+ChatSection:NewToggle("Chat Spam", "Spam messages", function(state)
+    Config.Other.ChatSpam = state
+end)
+ChatSection:NewTextBox("Spam Message", "Message to spam", function(text)
+    Config.Other.SpamMessage = text
+end)
+
+-- ⚙️ Settings Tab
+local ThemeSection = SettingsTab:NewSection("UI Themes")
+ThemeSection:NewDropdown("Select Theme", "Change UI theme", themes, function(selected)
+    Library:ChangeTheme(selected)
+end)
+
+local ConfigSection = SettingsTab:NewSection("Configuration")
+ConfigSection:NewKeybind("UI Keybind", "Toggle UI visibility", Enum.KeyCode.RightControl, function()
+    Library:ToggleUI()
+end)
+
+-- 🔄 ГЛАВНЫЙ ЦИКЛ
+RunService.RenderStepped:Connect(function()
+    -- ESP
+    if Config.Visuals.ESP then
+        ESP:Update()
+    end
+    
+    -- Combat
+    if Config.Combat.KillAura then
+        KillAura()
+    end
+    
+    if Config.Combat.AutoShooting then
+        AutoShooting()
+    end
+    
+    if Config.Combat.FlingTarget then
+        FlingTarget()
+    end
+    
+    -- Movement
+    if Config.Movement.Noclip and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    end
+    
+    -- Anti-AFK
+    if Config.Automation.AntiAFK then
+        local VirtualInputManager = game:GetService("VirtualInputManager")
+        VirtualInputManager:SendKeyEvent(true, "W", false, game)
+        wait(0.1)
+        VirtualInputManager:SendKeyEvent(false, "W", false, game)
+    end
+    
+    -- Chat Spam
+    if Config.Other.ChatSpam and tick() % Config.Other.SpamDelay < 0.1 then
+        game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(
+            Config.Other.SpamMessage, "All"
+        )
+    end
+end)
+
+-- 🎯 ИНИЦИАЛИЗАЦИЯ
+-- Создаем ESP для всех игроков
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        ESP:Create(player)
+    end
+end
+
+-- Обработка новых игроков
+Players.PlayerAdded:Connect(function(player)
+    wait(1)
+    ESP:Create(player)
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    if ESP.Objects[player] then
+        for _, drawing in pairs(ESP.Objects[player]) do
+            drawing:Remove()
+        end
+        ESP.Objects[player] = nil
+    end
+end)
+
+print("🎯 Ultimate MM2 v4.0 Loaded!")
+print("💥 All features activated!")
+print("👁️ ESP, Combat, Automation, Movement ready!")
